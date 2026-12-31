@@ -1,9 +1,8 @@
 # Notes for GitHub Actions
 
-## GitHub Actions basics
+## Basics
 
 GitHub Actions runs automated tasks (called workflows) in your repository. A workflow is a YAML file stored in `.github/workflows/`.
-
 
 ### Workflow file location
 Every workflow lives in the `.github/workflows/` folder. The file must use `.yml` or `.yaml`.
@@ -49,7 +48,7 @@ A list of tasks that run in order inside a job. Each step either runs a command 
 ```yaml
 steps:
   - name: Checkout code
-    uses: actions/checkout@v4 #Downloads your repository code into the runner
+    uses: actions/checkout@v4
   - name: Run tests
     run: npm test
 ```
@@ -61,9 +60,16 @@ A readable label for a step, shown in the workflow run log.
 ```
 
 ### uses
-Runs a reusable action from the GitHub Marketplace or another repository. In this case downloads your repository code into the runner using `actions/checkout@v4`
+Runs a reusable action from the GitHub Marketplace or another repository.
 ```yaml
 uses: actions/checkout@v4
+```
+
+### Checkout
+Downloads your repository code into the runner so the job can work with your files. Almost every job starts with this step.
+```yaml
+- name: Get Code
+  uses: actions/checkout@v4
 ```
 
 ### run
@@ -76,7 +82,7 @@ run: |
 ```
 
 ### needs
-Makes one job wait for another job to finish before it starts. Otherwise, they will all run in parallels
+Makes one job wait for another job to finish before it starts. Otherwise, they all run in parallel.
 ```yaml
 jobs:
   build:
@@ -85,6 +91,24 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
 ```
+
+## Run order
+
+Jobs run in parallel by default. Use `needs` to set the order in which jobs run.
+
+```yaml
+jobs:
+  build:
+    runs-on: ubuntu-latest
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+```
+
+## Environment variables
 
 ### env
 Sets environment variables available to steps or jobs.
@@ -107,10 +131,11 @@ jobs:
       - name: Run models
         env:
           DBT_TARGET: prod
-        run: dbt run --target $DBT_TARGET # ${{ env.DBT_TARGET }} also works
+        run: dbt run --target $DBT_TARGET
 ```
 
-### Secrets
+## Secrets
+
 A secret stores sensitive values (passwords, tokens, keys) safely. GitHub encrypts them and hides them in logs.
 
 **Add a secret in GitHub:**
@@ -137,8 +162,11 @@ Read it from the environment variable you mapped above.
 const password = process.env.MONGODB_PASSWORD;
 ```
 
+## Caching
+
 ### Cache dependencies
 Saves downloaded dependencies so later runs are faster. Each job can use a cache step with a key. The cache only does real work the first time or when the dependency file changes. The key name is your choice and does not need to be unique, but jobs must use the same key to reuse the same cache.
+
 ```yaml
 jobs:
   run-dev:
@@ -151,7 +179,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dbt_packages
-          # The key name can be anything; it does not need to be unique, it can be dbt-deps for example. However it can be useful as shown in section bellow
+          # The key name can be anything; it does not need to be unique.
           key: dbt-deps-${{ hashFiles('packages.yml') }}
       - name: Run models (dev)
         run: dbt run --target dev
@@ -171,8 +199,9 @@ jobs:
         run: dbt run --target prod
 ```
 
-### Cache dependencies making sure we don't miss new packages
-Caches the `dbt_packages` folder so `dbt deps` is skipped when nothing changed. The key uses `packages.yml`, so new packages trigger a fresh install. The if it's also useful because it completly skips the step..
+### Cache dbt dependencies
+Caches the `dbt_packages` folder so `dbt deps` is skipped when nothing changed. The key uses `packages.yml`, so new packages trigger a fresh install. The `if` also skips the step completely when the cache hits.
+
 ```yaml
 steps:
   - name: Get code
@@ -184,11 +213,14 @@ steps:
       path: dbt_packages
       key: dbt-deps-${{ hashFiles('packages.yml') }}
   - name: Install dependencies
-    if: steps.cache.outputs.cache-hit != 'true' # This completly skips the step
+    if: steps.cache.outputs.cache-hit != 'true'
     run: dbt deps
   - name: Run models
     run: dbt run
 ```
+
+## Controlling workflow execution
+
 ### Run a step only after a failure
 By default a step is skipped when a previous step fails. Use `failure()` to allow a step to run after a failure. Use `steps.<id>.outcome` to check which step failed.
 
