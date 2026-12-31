@@ -151,7 +151,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dbt_packages
-          # The key name can be anything; it does not need to be unique, it can be dbt-deps for example.
+          # The key name can be anything; it does not need to be unique, it can be dbt-deps for example. However it can be useful as shown in section bellow
           key: dbt-deps-${{ hashFiles('packages.yml') }}
       - name: Run models (dev)
         run: dbt run --target dev
@@ -169,4 +169,55 @@ jobs:
           key: dbt-deps-${{ hashFiles('packages.yml') }}
       - name: Run models (prod)
         run: dbt run --target prod
+```
+
+### Cache dependencies making sure we don't miss new packages
+Caches the `dbt_packages` folder so `dbt deps` is skipped when nothing changed. The key uses `packages.yml`, so new packages trigger a fresh install. The if it's also useful because it completly skips the step..
+```yaml
+steps:
+  - name: Get code
+    uses: actions/checkout@v4
+  - name: Cache dbt packages
+    id: cache
+    uses: actions/cache@v4
+    with:
+      path: dbt_packages
+      key: dbt-deps-${{ hashFiles('packages.yml') }}
+  - name: Install dependencies
+    if: steps.cache.outputs.cache-hit != 'true' # This completly skips the step
+    run: dbt deps
+  - name: Run models
+    run: dbt run
+```
+### Run a step only after a failure
+By default a step is skipped when a previous step fails. Use `failure()` to allow a step to run after a failure. Use `steps.<id>.outcome` to check which step failed.
+
+- `failure()` is true when any previous step failed.
+- `steps.run-tests.outcome == 'failure'` is true only when that specific step failed.
+
+Combining them is useful: run the upload only after a failure, and only when the tests failed (not when lint or build failed).
+
+```yaml
+      - name: Upload test report
+        if: failure() && steps.run-tests.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: test.json
+```
+
+### Continue on error
+`continue-on-error: true` lets a step fail without failing the whole job. The job keeps running the next steps. The step's outcome is still `failure`, so you can react to it later.
+
+```yaml
+      - name: Run tests
+        id: run-tests
+        continue-on-error: true
+        run: npm run test
+      - name: Upload test report
+        if: steps.run-tests.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: test.json
 ```
