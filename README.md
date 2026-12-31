@@ -239,7 +239,7 @@ Combining them is useful: run the upload only after a failure, and only when the
 ```
 
 ### Continue on error
-`continue-on-error: true` lets a step fail without failing the whole job. The job keeps running the next steps. The step's outcome is still `failure`, so you can react to it later.
+`continue-on-error: true` lets a step fail without failing the whole job. The job keeps running the next steps. The step's outcome is still `failure`, so you can react to it later. If only this step fails the job will be successful, so need to be careful with this.
 
 ```yaml
       - name: Run tests
