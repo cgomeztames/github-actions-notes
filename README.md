@@ -162,6 +162,43 @@ Read it from the environment variable you mapped above.
 const password = process.env.MONGODB_PASSWORD;
 ```
 
+### Environment secrets
+A repository secret is shared by every job. An environment secret is scoped to one named environment (for example `ci` or `test`). Use it when different environments need different values for the same secret name.
+
+**Add an environment in GitHub:**
+1. Open your repository on GitHub.
+2. Go to Settings → Environments.
+3. Click "New environment" and name it (for example `ci` or `test`).
+4. Under "Environment secrets", click "Add secret" and enter the name and value.
+
+**Use an environment in a workflow:**
+Set `environment` on the job. The job then reads the secrets for that environment.
+```yaml
+jobs:
+  run-ci:
+    runs-on: ubuntu-latest
+    environment: ci
+    steps:
+      - name: Get Code
+        uses: actions/checkout@v4
+      - name: Run dbt models (ci)
+        env:
+          DBT_PASSWORD: ${{ secrets.DBT_PASSWORD }}
+        run: dbt run --target ci
+  run-test:
+    runs-on: ubuntu-latest
+    environment: test
+    steps:
+      - name: Get Code
+        uses: actions/checkout@v4
+      - name: Run dbt models (test)
+        env:
+          DBT_PASSWORD: ${{ secrets.DBT_PASSWORD }}
+        run: dbt run --target test
+```
+
+The same secret name (`DBT_PASSWORD`) can hold a different value in each environment. GitHub picks the value for the environment set on the job.
+
 ## Caching
 
 ### Cache dependencies
@@ -217,6 +254,62 @@ steps:
     run: dbt deps
   - name: Run models
     run: dbt run
+```
+
+## Matrix
+
+### Matrix strategy
+Runs the same job many times with different combinations of values. Use `strategy.matrix` to list the values for each variable. Every combination becomes one job run. Read a value with `${{ matrix.<name> }}`.
+
+```yaml
+jobs:
+  run-models:
+    strategy:
+      matrix:
+        target: [dev, prod]
+        python-version: ['3.9', '3.10']
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get Code
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run dbt models
+        run: dbt run --target ${{ matrix.target }}
+```
+
+### exclude/inlude
+Removes combinations from the matrix. Use it to skip combinations that do not make sense or are not supported. Same logic, but the other way around with include.
+
+```yaml
+jobs:
+  run-models:
+    strategy:
+      matrix:
+        target: [dev, prod, staging]
+        python-version: ['3.9', '3.10']
+        exclude:
+          # Skip prod on the older Python version.
+          - target: prod
+            python-version: '3.9'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get Code
+        uses: actions/checkout@v4
+      - name: Run dbt models
+        run: dbt run --target ${{ matrix.target }}
+```
+
+### fail-fast
+By default, when one combination fails, GitHub cancels the rest. Set `fail-fast: false` to let every combination finish.
+
+```yaml
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dev, prod]
 ```
 
 ## Controlling workflow execution
